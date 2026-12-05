@@ -14,6 +14,7 @@ La app estima el consumo de combustible de un vehículo a partir de su peso, su 
 ## Archivos
 | Archivo | Contenido |
 |---|---|
+| `prediccion_consumo_combustible.ipynb` | Notebook completo: calidad de datos, partición, análisis de relaciones, verificación de fuga (2.1 y 6.2), 8 modelos con GridSearchCV, CV de 10 particiones + ANOVA + Tukey, evaluación con prueba y app |
 | `app_mpg.py` | App Streamlit: ejemplos rápidos, resultado en km/L y L/100 km, gráfico de contexto, barra lateral con el modelo y pestaña de carga por CSV |
 | `modelo_mpg.pkl` | Pipeline entrenado: escalado + One-Hot + Voting (Ridge + KNN + SVR) |
 | `requirements.txt` | Versiones fijas (scikit-learn 1.9.1) |
