@@ -1,8 +1,9 @@
 """App web de predicción de consumo de combustible (dataset mpg) · Análisis de Datos con IA · UPB.
 
-Modelo: SVR (kernel RBF) dentro de un pipeline (escalado + One-Hot), seleccionado con
-validación cruzada de 10 particiones, ANOVA y Tukey. Variables: peso, aceleración,
-año del modelo y origen.
+Modelo: Voting (Ridge + KNN + SVR) dentro de un pipeline (escalado + One-Hot), seleccionado con
+validación cruzada de 10 particiones, ANOVA y Tukey. Variables: peso, aceleración
+y origen. El año del modelo NO se usa: el dataset solo cubre 1970–1982 y cualquier
+año actual quedaría fuera de rango.
 """
 import altair as alt
 import joblib
@@ -16,10 +17,10 @@ LB_A_KG = 0.453592
 ORIGENES = {"Estados Unidos": "usa", "Europa": "europe", "Japón": "japan"}
 NOMBRE_ORIGEN = {v: k for k, v in ORIGENES.items()}
 EJEMPLOS = {
-    "Compacto japonés 1980": dict(peso=2300, aceleracion=15.0, anio=1980, origen="Japón"),
-    "Sedán europeo 1977": dict(peso=2800, aceleracion=15.5, anio=1977, origen="Europa"),
-    "Sedán estadounidense 1972": dict(peso=3600, aceleracion=13.0, anio=1972, origen="Estados Unidos"),
-    "Camioneta grande 1971": dict(peso=4500, aceleracion=11.0, anio=1971, origen="Estados Unidos"),
+    "Compacto japonés": dict(peso=2300, aceleracion=15.0, origen="Japón"),
+    "Sedán europeo": dict(peso=2800, aceleracion=15.5, origen="Europa"),
+    "Sedán estadounidense": dict(peso=3600, aceleracion=13.0, origen="Estados Unidos"),
+    "Camioneta grande": dict(peso=4500, aceleracion=11.0, origen="Estados Unidos"),
 }
 
 
@@ -49,13 +50,13 @@ modelo, columnas, met = paquete["pipeline"], paquete["columnas"], paquete["metri
 mae = met["MAE (mpg)"]
 referencia = cargar_referencia()
 
-for clave, valor in EJEMPLOS["Sedán europeo 1977"].items():
+for clave, valor in EJEMPLOS["Sedán europeo"].items():
     st.session_state.setdefault(clave, valor)
 
 # ------------------------------------------------------------------ barra lateral
 with st.sidebar:
     st.header("Sobre el modelo")
-    st.markdown("**Máquina de soporte vectorial (SVR)** con kernel RBF, elegida entre 8 modelos "
+    st.markdown("**Ensamble por votación** (promedia regresión lineal, KNN y SVR), elegido entre 8 modelos "
                 "con validación cruzada de 10 particiones, ANOVA y prueba de Tukey.")
     c1, c2 = st.columns(2)
     c1.metric("Error medio (MAE)", f"±{coma(mae, 2)} mpg")
@@ -64,9 +65,13 @@ with st.sidebar:
     c2.metric("MAPE", f"{coma(met['MAPE (%)'], 1)} %")
     st.caption("Métricas medidas en el 30 % de los datos que el modelo no usó para entrenar.")
     st.divider()
-    st.markdown("**Variables de entrada:** peso, aceleración, año del modelo y origen. "
-                "Cilindraje, desplazamiento y potencia se descartaron por ser redundantes con el peso.")
-    st.warning("El dataset cubre vehículos de **1970 a 1982**. Para carros actuales la predicción no es válida.")
+    st.markdown("**Variables de entrada:** peso, aceleración y origen. "
+                "Cilindraje, desplazamiento y potencia se descartaron por ser redundantes con el peso. "
+                "El **año del modelo no se usa**: los datos solo cubren 1970–1982 y un año actual "
+                "quedaría fuera del rango aprendido.")
+    st.info("El modelo aprendió con vehículos de 1970 a 1982. Para un carro actual, la estimación "
+            "indica cómo rendiría un vehículo de ese peso con la tecnología de esa época; "
+            "los motores modernos suelen rendir más.")
 
 # ------------------------------------------------------------------ encabezado
 st.title("⛽ Predicción del consumo de combustible")
@@ -91,11 +96,9 @@ with tab_uno:
             st.caption(f"≈ {coma(peso * LB_A_KG, 0)} kg")
             aceleracion = st.number_input("Aceleración de 0 a 60 mph (segundos)", min_value=5.0,
                                           max_value=30.0, step=0.5, key="aceleracion")
-            anio = st.slider("Año del modelo", min_value=1970, max_value=1982, key="anio")
             origen = st.selectbox("Origen", list(ORIGENES), key="origen")
 
-    x = pd.DataFrame([{"weight": peso, "acceleration": aceleracion,
-                       "model_year": anio - 1900, "origin": ORIGENES[origen]}])[columnas]
+    x = pd.DataFrame([{"weight": peso, "acceleration": aceleracion, "origin": ORIGENES[origen]}])[columnas]
     mpg = float(modelo.predict(x)[0])
     kml = mpg * MPG_A_KML
     supera = (referencia["mpg"] < mpg).mean() * 100
@@ -110,7 +113,7 @@ with tab_uno:
             st.markdown(f"Rango probable: **{coma((mpg - mae) * MPG_A_KML)} a {coma((mpg + mae) * MPG_A_KML)} km/L** "
                         f"(± el error promedio del modelo).")
             st.progress(min(supera / 100, 1.0),
-                        text=f"Rinde más que el **{coma(supera, 0)} %** de los vehículos de 1970–1982")
+                        text=f"Rinde más que el **{coma(supera, 0)} %** de los vehículos del dataset")
 
         with st.container(border=True):
             st.subheader("¿Dónde queda frente a los demás?")
@@ -118,8 +121,7 @@ with tab_uno:
                 x=alt.X("weight:Q", title="Peso (libras)", scale=alt.Scale(zero=False)),
                 y=alt.Y("mpg:Q", title="Millas por galón"),
                 color=alt.Color("Origen:N", legend=alt.Legend(orient="bottom")),
-                tooltip=[alt.Tooltip("weight:Q", title="Peso"), alt.Tooltip("mpg:Q", title="mpg"),
-                         alt.Tooltip("model_year:Q", title="Año (19xx)"), "Origen:N"])
+                tooltip=[alt.Tooltip("weight:Q", title="Peso"), alt.Tooltip("mpg:Q", title="mpg"), "Origen:N"])
             consulta = alt.Chart(pd.DataFrame({"weight": [peso], "mpg": [mpg]})).mark_point(
                 shape="diamond", size=320, filled=True, color="#D1495B", stroke="white", strokeWidth=1.5
             ).encode(x="weight:Q", y="mpg:Q", tooltip=[alt.Tooltip("mpg:Q", title="Predicción (mpg)", format=".1f")])
@@ -130,8 +132,8 @@ with tab_uno:
 # ------------------------------------------------------------------ lote (CSV)
 with tab_lote:
     with st.container(border=True):
-        st.write("Suba un CSV con las columnas `weight` (libras), `acceleration` (segundos), "
-                 "`model_year` (70 a 82) y `origin` (`usa`, `europe` o `japan`).")
+        st.write("Suba un CSV con las columnas `weight` (libras), `acceleration` (segundos) "
+                 "y `origin` (`usa`, `europe` o `japan`).")
         archivo = st.file_uploader("Archivo CSV", type="csv")
     if archivo is not None:
         datos = pd.read_csv(archivo)

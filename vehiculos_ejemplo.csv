@@ -1,7 +1,7 @@
-weight,acceleration,model_year,origin
-2000,16.0,81,japan
-2300,15.0,80,japan
-2600,15.5,78,europe
-3000,15.0,76,usa
-3600,13.0,74,usa
-4400,11.0,71,usa
+weight,acceleration,origin
+2000,16.0,japan
+2300,15.0,japan
+2600,15.5,europe
+3000,15.0,usa
+3600,13.0,usa
+4400,11.0,usa
